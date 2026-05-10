@@ -1,0 +1,52 @@
+{
+  "name": "comment-node-viewer",
+  "displayName": "Comment Node Viewer",
+  "description": "Shows #import comment markers as nodes.",
+  "version": "0.0.2",
+  "publisher": "local-dev",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "commentNodeViewer.open",
+        "title": "Open Comment Nodes"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "commentNodeViewer",
+          "title": "Comment Nodes",
+          "icon": "resources/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "commentNodeViewer": [
+        {
+          "type": "webview",
+          "id": "commentNodeViewer.view",
+          "name": "Comment Nodes"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc",
+    "watch": "tsc -watch"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.0.0"
+  }
+}
