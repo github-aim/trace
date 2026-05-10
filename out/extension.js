@@ -1,44 +1,13 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+// src/extension.ts
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.activate = activate;
 exports.deactivate = deactivate;
-const vscode = __importStar(require("vscode"));
+const vscode = require("vscode");
+const traceLoader_1 = require("./traceLoader");
 function activate(context) {
-    vscode.window.showInformationMessage("EXTENSION ACTIVATED");
-    const provider = new CommentNodeViewProvider();
+    vscode.window.showInformationMessage("TRACE VIEWER ACTIVATED");
+    const provider = new CommentNodeViewProvider(context);
     context.subscriptions.push(vscode.window.registerWebviewViewProvider("commentNodeViewer.view", provider, {
         webviewOptions: {
             retainContextWhenHidden: true
@@ -50,6 +19,9 @@ function activate(context) {
 }
 function deactivate() { }
 class CommentNodeViewProvider {
+    constructor(context) {
+        this.context = context;
+    }
     resolveWebviewView(webviewView) {
         this.view = webviewView;
         webviewView.webview.options = {
@@ -61,68 +33,158 @@ class CommentNodeViewProvider {
         if (!this.view) {
             return;
         }
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            this.view.webview.html = getHtml([]);
+        const trace = (0, traceLoader_1.loadTraceFile)(this.context);
+        if (!trace) {
+            this.view.webview.html = `
+        <html>
+        <body style="background:#111;color:white;font-family:Arial;padding:12px;">
+          <h3>No trace file loaded.</h3>
+        </body>
+        </html>
+      `;
             return;
         }
-        const text = editor.document.getText();
-        const nodes = extractImportNodes(text);
-        this.view.webview.html = getHtml(nodes);
+        this.view.webview.html = getTraceHtml(trace);
     }
 }
-function extractImportNodes(text) {
-    const nodes = [];
-    const lines = text.split(/\r?\n/);
-    for (const line of lines) {
-        const match = line.match(/^(.*?)#\s*import\d*\b/i);
-        if (!match) {
-            continue;
-        }
-        const codeBeforeComment = match[1].trim();
-        if (codeBeforeComment.length > 0) {
-            nodes.push(codeBeforeComment);
-        }
-    }
-    return nodes;
-}
-function getHtml(nodes) {
-    const nodeHtml = nodes
-        .map((node) => `<div class="node">${escapeHtml(node)}</div>`)
+function getTraceHtml(trace) {
+    const rows = trace.lines
+        .map((line) => {
+        const purposes = line.purposes
+            .map((purpose) => {
+            return `
+            <div class="purpose">
+              <div><span class="label">Rank:</span> ${purpose.rank}</div>
+              <div><span class="label">Type:</span> ${purpose.type}</div>
+
+              <div>
+                <span class="label">Defines:</span>
+                ${escapeHtml(purpose.defines.join(", ") || "-")}
+              </div>
+
+              <div>
+                <span class="label">Uses:</span>
+                ${escapeHtml(purpose.uses.join(", ") || "-")}
+              </div>
+
+              <div>
+                <span class="label">Calls:</span>
+                ${escapeHtml(purpose.calls.join(", ") || "-")}
+              </div>
+
+              <div>
+                <span class="label">Controls:</span>
+                ${escapeHtml(purpose.controls.join(", ") || "-")}
+              </div>
+
+              <div>
+                <span class="label">Notes:</span>
+                ${escapeHtml(purpose.notes)}
+              </div>
+            </div>
+          `;
+        })
+            .join("");
+        return `
+        <div class="trace-row">
+
+          <div class="line-id">
+            ${escapeHtml(line.line_id)}
+          </div>
+
+          <div class="meta">
+            <div>
+              <span class="label">Scope:</span>
+              ${escapeHtml(line.scope)}
+            </div>
+
+            <div>
+              <span class="label">Block:</span>
+              ${escapeHtml(line.block)}
+            </div>
+          </div>
+
+          <pre class="code">${escapeHtml(line.code)}</pre>
+
+          ${purposes}
+
+        </div>
+      `;
+    })
         .join("");
     return `
 <!DOCTYPE html>
 <html>
+
 <head>
-  <style>
-    body {
-      background: #111;
-      color: white;
-      font-family: Arial, sans-serif;
-      padding: 12px;
-    }
 
-    .title {
-      font-size: 14px;
-      margin-bottom: 12px;
-      color: #ddd;
-    }
+<style>
 
-    .node {
-      background: #222;
-      border: 1px solid white;
-      border-radius: 6px;
-      padding: 10px;
-      margin-bottom: 10px;
-      color: white;
-      font-family: Consolas, monospace;
-      font-size: 12px;
-    }
-  </style>
+body {
+  background: #111;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 12px;
+}
+
+.title {
+  font-size: 18px;
+  margin-bottom: 16px;
+  color: #ddd;
+}
+
+.trace-row {
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  background: #1b1b1b;
+}
+
+.line-id {
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 8px;
+  color: #7cc7ff;
+}
+
+.meta {
+  margin-bottom: 10px;
+  color: #bbb;
+}
+
+.code {
+  background: #0d0d0d;
+  padding: 10px;
+  border-radius: 6px;
+  overflow-x: auto;
+  color: #9cdcfe;
+}
+
+.purpose {
+  margin-top: 10px;
+  padding: 10px;
+  border-left: 3px solid #666;
+  background: #222;
+}
+
+.label {
+  color: #7cc7ff;
+  font-weight: bold;
+}
+
+</style>
+
 </head>
+
 <body>
-  <div class="title">#import nodes</div>
-  ${nodeHtml || "<div>No #import nodes found.</div>"}
+
+<div class="title">
+TRACE VIEW — ${escapeHtml(trace.file)}
+</div>
+
+${rows}
+
 </body>
 </html>
 `;

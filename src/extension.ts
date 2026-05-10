@@ -1,9 +1,12 @@
+// src/extension.ts
+
 import * as vscode from "vscode";
+import { loadTraceFile, TraceFile } from "./traceLoader";
 
 export function activate(context: vscode.ExtensionContext) {
-  vscode.window.showInformationMessage("EXTENSION ACTIVATED");
+  vscode.window.showInformationMessage("TRACE VIEWER ACTIVATED");
 
-  const provider = new CommentNodeViewProvider();
+  const provider = new CommentNodeViewProvider(context);
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
@@ -18,14 +21,20 @@ export function activate(context: vscode.ExtensionContext) {
   );
 
   setTimeout(() => {
-    vscode.commands.executeCommand("workbench.view.extension.commentNodeViewer");
+    vscode.commands.executeCommand(
+      "workbench.view.extension.commentNodeViewer"
+    );
   }, 500);
 }
 
 export function deactivate() {}
 
-class CommentNodeViewProvider implements vscode.WebviewViewProvider {
+class CommentNodeViewProvider
+  implements vscode.WebviewViewProvider
+{
   private view?: vscode.WebviewView;
+
+  constructor(private context: vscode.ExtensionContext) {}
 
   resolveWebviewView(webviewView: vscode.WebviewView) {
     this.view = webviewView;
@@ -42,79 +51,163 @@ class CommentNodeViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    const editor = vscode.window.activeTextEditor;
+    const trace = loadTraceFile(this.context);
 
-    if (!editor) {
-      this.view.webview.html = getHtml([]);
+    if (!trace) {
+      this.view.webview.html = `
+        <html>
+        <body style="background:#111;color:white;font-family:Arial;padding:12px;">
+          <h3>No trace file loaded.</h3>
+        </body>
+        </html>
+      `;
       return;
     }
 
-    const text = editor.document.getText();
-    const nodes = extractImportNodes(text);
-
-    this.view.webview.html = getHtml(nodes);
+    this.view.webview.html = getTraceHtml(trace);
   }
 }
 
-function extractImportNodes(text: string): string[] {
-  const nodes: string[] = [];
-  const lines = text.split(/\r?\n/);
+function getTraceHtml(trace: TraceFile): string {
+  const rows = trace.lines
+    .map((line) => {
+      const purposes = line.purposes
+        .map((purpose) => {
+          return `
+            <div class="purpose">
+              <div><span class="label">Rank:</span> ${purpose.rank}</div>
+              <div><span class="label">Type:</span> ${purpose.type}</div>
 
-  for (const line of lines) {
-    const match = line.match(/^(.*?)#\s*import\d*\b/i);
+              <div>
+                <span class="label">Defines:</span>
+                ${escapeHtml(purpose.defines.join(", ") || "-")}
+              </div>
 
-    if (!match) {
-      continue;
-    }
+              <div>
+                <span class="label">Uses:</span>
+                ${escapeHtml(purpose.uses.join(", ") || "-")}
+              </div>
 
-    const codeBeforeComment = match[1].trim();
+              <div>
+                <span class="label">Calls:</span>
+                ${escapeHtml(purpose.calls.join(", ") || "-")}
+              </div>
 
-    if (codeBeforeComment.length > 0) {
-      nodes.push(codeBeforeComment);
-    }
-  }
+              <div>
+                <span class="label">Controls:</span>
+                ${escapeHtml(purpose.controls.join(", ") || "-")}
+              </div>
 
-  return nodes;
-}
+              <div>
+                <span class="label">Notes:</span>
+                ${escapeHtml(purpose.notes)}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
 
-function getHtml(nodes: string[]): string {
-  const nodeHtml = nodes
-    .map((node) => `<div class="node">${escapeHtml(node)}</div>`)
+      return `
+        <div class="trace-row">
+
+          <div class="line-id">
+            ${escapeHtml(line.line_id)}
+          </div>
+
+          <div class="meta">
+            <div>
+              <span class="label">Scope:</span>
+              ${escapeHtml(line.scope)}
+            </div>
+
+            <div>
+              <span class="label">Block:</span>
+              ${escapeHtml(line.block)}
+            </div>
+          </div>
+
+          <pre class="code">${escapeHtml(line.code)}</pre>
+
+          ${purposes}
+
+        </div>
+      `;
+    })
     .join("");
 
   return `
 <!DOCTYPE html>
 <html>
+
 <head>
-  <style>
-    body {
-      background: #111;
-      color: white;
-      font-family: Arial, sans-serif;
-      padding: 12px;
-    }
 
-    .title {
-      font-size: 14px;
-      margin-bottom: 12px;
-      color: #ddd;
-    }
+<style>
 
-    .node {
-      background: #222;
-      border: 1px solid white;
-      border-radius: 6px;
-      padding: 10px;
-      margin-bottom: 10px;
-      color: white;
-      font-family: Consolas, monospace;
-      font-size: 12px;
-    }
-  </style>
+body {
+  background: #111;
+  color: white;
+  font-family: Arial, sans-serif;
+  padding: 12px;
+}
+
+.title {
+  font-size: 18px;
+  margin-bottom: 16px;
+  color: #ddd;
+}
+
+.trace-row {
+  border: 1px solid #444;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  background: #1b1b1b;
+}
+
+.line-id {
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 8px;
+  color: #7cc7ff;
+}
+
+.meta {
+  margin-bottom: 10px;
+  color: #bbb;
+}
+
+.code {
+  background: #0d0d0d;
+  padding: 10px;
+  border-radius: 6px;
+  overflow-x: auto;
+  color: #9cdcfe;
+}
+
+.purpose {
+  margin-top: 10px;
+  padding: 10px;
+  border-left: 3px solid #666;
+  background: #222;
+}
+
+.label {
+  color: #7cc7ff;
+  font-weight: bold;
+}
+
+</style>
+
 </head>
+
 <body>
-  <div class="title">#import nodes</div>
-  ${nodeHtml || "<div>No #import nodes found.</div>"}
+
+<div class="title">
+TRACE VIEW — ${escapeHtml(trace.file)}
+</div>
+
+${rows}
+
 </body>
 </html>
 `;

@@ -1,0 +1,43 @@
+<!-- viewer/index.html -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TRACE Viewer</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TRACE Viewer</h1>
+      <p>Standalone browser renderer for semantic trace JSON.</p>
+    </header>
+
+    <section class="controls">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Filter by line, scope, type, notes, code..."
+      />
+
+      <select id="typeFilter">
+        <option value="">All types</option>
+        <option value="DATA">DATA</option>
+        <option value="BEHAVIOR">BEHAVIOR</option>
+        <option value="FLOW">FLOW</option>
+        <option value="CONTEXT">CONTEXT</option>
+        <option value="ANNOTATION">ANNOTATION</option>
+      </select>
+    </section>
+
+    <section id="summary" class="summary"></section>
+    <section id="graphInspector" class="graph-inspector"></section>
+    <section id="relationshipGraph" class="relationship-graph"></section>
+
+    <section id="traceRows" class="trace-rows"></section>
+  </main>
+  <script src="./relationships.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
